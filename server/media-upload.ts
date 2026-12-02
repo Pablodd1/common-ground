@@ -52,7 +52,7 @@ export async function handleMediaUpload(c: Context) {
     return c.json({ error: "Este tipo de archivo no está permitido." }, 415);
   }
   if (declaredSize > MAX_UPLOAD_BYTES) {
-    return c.json({ error: "El archivo supera el límite de 4 MB del demo." }, 413);
+    return c.json({ error: "El archivo supera el límite de 4 MB." }, 413);
   }
 
   const body = await c.req.raw.arrayBuffer().catch(() => null);
@@ -60,7 +60,7 @@ export async function handleMediaUpload(c: Context) {
     return c.json({ error: "No recibimos el contenido del archivo." }, 400);
   }
   if (body.byteLength > MAX_UPLOAD_BYTES) {
-    return c.json({ error: "El archivo supera el límite de 4 MB del demo." }, 413);
+    return c.json({ error: "El archivo supera el límite de 4 MB." }, 413);
   }
 
   const key = `u/${user.id}/${Date.now()}-${sanitizeName(rawName)}`;

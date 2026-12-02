@@ -36,6 +36,13 @@
       "when": 1795371511114,
       "tag": "0004_clear_quentin_quire",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796200000000,
+      "tag": "0005_enable_rls_notifications_tickets",
+      "breakpoints": true
     }
   ]
 }

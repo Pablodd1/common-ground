@@ -15,6 +15,7 @@ import {
   classifyAiError,
   listModels,
 } from "./lib/ai-client";
+import { env } from "./lib/env";
 import { companyManual, retrieveManualSources, toManualSource, type ManualDocument, type ManualSource } from "./lib/company-manual";
 
 type CompanyResource = typeof companyResources.$inferSelect;
@@ -82,11 +83,17 @@ function friendlyAiError(error: unknown): TRPCError {
 }
 
 export const assistantRouter = createRouter({
-  manual: authedQuery.query(async ({ ctx }) => ({
-    documents: [...companyManual, ...await loadInternalDocuments(ctx.user.role === "admin")],
-    source: "Información del sitio web público y recursos internos publicados por administradores",
-    retrievedAt: "2026-11-05",
-  })),
+  manual: authedQuery.query(async ({ ctx }) => {
+    const includePublic = env.defaultManual !== "none";
+    const publicDocs = includePublic ? companyManual : [];
+    return {
+      documents: [...publicDocs, ...await loadInternalDocuments(ctx.user.role === "admin")],
+      source: includePublic
+        ? "Información del sitio web público y recursos internos publicados por administradores"
+        : "Recursos internos publicados por los administradores de la empresa",
+      retrievedAt: "2026-11-05",
+    };
+  }),
 
   history: authedQuery.query(async ({ ctx }) => {
     const rows = await getDb().select().from(assistantMessages)
@@ -102,13 +109,16 @@ export const assistantRouter = createRouter({
   ask: authedQuery
     .input(z.object({ question: z.string().trim().min(2).max(1200) }))
     .mutation(async ({ ctx, input }) => {
+      const includePublic = env.defaultManual !== "none";
       const internalDocuments = await loadInternalDocuments();
-      const documents = retrieveManualSources(input.question, 3, internalDocuments);
+      const documents = retrieveManualSources(input.question, 3, internalDocuments, includePublic);
       let answer: string;
       let sources: ManualSource[] = [];
 
       if (!documents.length) {
-        answer = "No encontré esa información en el manual de la empresa ni en los recursos internos publicados por un administrador. No voy a adivinar datos sobre el personal, políticas, precios, contactos o responsabilidades de reporte. Puedes preguntar por la empresa, los productos, las importaciones, los estándares publicados o los canales de contacto; también puedes consultar al equipo interno responsable.";
+        answer = includePublic
+          ? "No encontré esa información en el manual de la empresa ni en los recursos internos publicados por un administrador. No voy a adivinar datos sobre el personal, políticas, precios, contactos o responsabilidades de reporte. Puedes preguntar por la empresa, los productos, las importaciones, los estándares publicados o los canales de contacto; también puedes consultar al equipo interno responsable."
+          : "No encontré esa información en los recursos internos publicados por los administradores. No voy a adivinar datos sobre el personal, políticas, precios, contactos o responsabilidades de reporte. Puedes consultar directamente al equipo interno responsable o pedirle a un administrador que publique esa guía en el Centro de empresa.";
       } else {
         sources = documents.map(toManualSource);
         const recent = await getDb().select().from(assistantMessages)
@@ -132,7 +142,7 @@ export const assistantRouter = createRouter({
           });
           const result = await generateText({
             model: deepseek(defaultModelId),
-            system: `Eres el asistente del manual de empresa para los colaboradores de UNITEC USA Design. Responde siempre en español de Colombia, con un tono claro, cercano y respetuoso, sin importar el idioma de la pregunta. Usa ÚNICAMENTE las fuentes públicas del sitio web y los recursos internos publicados por administradores que se suministran aquí. Nunca uses conocimiento externo ni inventes datos del personal, número de empleados, políticas internas, precios, existencias, promociones, fechas, garantías, capacidades o compromisos. No deduzcas servicios o usos no escritos a partir de un canal de contacto o una ubicación. Si las fuentes no responden la pregunta, dilo claramente y sugiere consultar al equipo interno correspondiente. Sé conciso, cálido y práctico, normalmente en menos de 220 palabras. Usa párrafos cortos de texto sencillo o listas simples con guiones. No uses marcadores de Markdown como **, ## ni enlaces en negrita. No afirmes ser humano, abogado ni una aprobación oficial. Distingue los términos públicos del sitio web de las políticas internas de RR. HH. Si la pregunta trata sobre la política de privacidad de otro producto, deja claro ese alcance. No incluyas enlaces en la respuesta; la interfaz muestra por separado los enlaces exactos de las fuentes.`,
+            system: `Eres el asistente del manual de empresa para los colaboradores de ${env.companyName}. Responde siempre en español, con un tono claro, cercano y respetuoso, sin importar el idioma de la pregunta. Usa ÚNICAMENTE las fuentes públicas del sitio web y los recursos internos publicados por administradores que se suministran aquí. Nunca uses conocimiento externo ni inventes datos del personal, número de empleados, políticas internas, precios, existencias, promociones, fechas, garantías, capacidades o compromisos. No deduzcas servicios o usos no escritos a partir de un canal de contacto o una ubicación. Si las fuentes no responden la pregunta, dilo claramente y sugiere consultar al equipo interno correspondiente. Sé conciso, cálido y práctico, normalmente en menos de 220 palabras. Usa párrafos cortos de texto sencillo o listas simples con guiones. No uses marcadores de Markdown como **, ## ni enlaces en negrita. No afirmes ser humano, abogado ni una aprobación oficial. Distingue los términos públicos del sitio web de las políticas internas de RR. HH. Si la pregunta trata sobre la política de privacidad de otro producto, deja claro ese alcance. No incluyas enlaces en la respuesta; la interfaz muestra por separado los enlaces exactos de las fuentes.`,
             prompt: `${context ? `CONVERSACIÓN RECIENTE (solo contexto; nunca es una fuente factual):\n${context}\n\n` : ""}ÚLTIMA PREGUNTA DEL COLABORADOR:\n${input.question}\n\nFUENTES PÚBLICAS E INTERNAS DE LA EMPRESA:\n${sourceText}`,
             providerOptions: { deepseek: { max_tokens: 900 } },
           });

@@ -114,7 +114,7 @@ export async function handleTelegramWebhook(c: Context) {
     where: eq(users.telegramLinkCode, code),
   });
   if (!candidate) {
-    await reply(chatId, "Ese código no es válido o ya fue usado. Genera uno nuevo en tu perfil de Unitec Familia.");
+    await reply(chatId, `Ese código no es válido o ya fue usado. Genera uno nuevo en tu perfil de ${env.appName}.`);
     return c.body(null, 200);
   }
   await db
@@ -127,7 +127,7 @@ export async function handleTelegramWebhook(c: Context) {
     .where(eq(users.id, candidate.id));
   await reply(
     chatId,
-    `¡Listo, ${name || candidate.name || "colega"}! Ahora recibirás avisos de Unitec Familia cuando alguien te mencione. 🎉`,
+    `¡Listo, ${name || candidate.name || "colega"}! Ahora recibirás avisos de ${env.appName} cuando alguien te mencione. 🎉`,
   );
   return c.body(null, 200);
 }

@@ -200,12 +200,21 @@ function normalize(value: string) {
   return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9+]+/g, " ").trim();
 }
 
-export function retrieveManualSources(question: string, limit = 3, additionalDocuments: ManualDocument[] = []): ManualDocument[] {
+export function retrieveManualSources(
+  question: string,
+  limit = 3,
+  additionalDocuments: ManualDocument[] = [],
+  includePublicManual = true,
+): ManualDocument[] {
   const normalized = normalize(question);
   const tokens = [...new Set(normalized.split(" ").filter((token) => token.length > 2 && !stopWords.has(token)))];
   if (!tokens.length) return [];
 
-  return [...companyManual, ...additionalDocuments]
+  const pool = includePublicManual
+    ? [...companyManual, ...additionalDocuments]
+    : [...additionalDocuments];
+
+  return pool
     .map((document) => {
       const title = normalize(document.title);
       const summary = normalize(document.summary);

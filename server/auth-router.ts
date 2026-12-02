@@ -63,11 +63,15 @@ function toAuthError(error: unknown): never {
 }
 
 export const authRouter = createRouter({
-  // Public sign-in parameters for the login screen (domains and mode only;
+  // Public sign-in & white-label parameters (domains, mode, and branding only;
   // never the owner address or any key material).
   publicConfig: publicQuery.query(() => ({
     allowedDomains: env.allowedEmailDomains,
     signupMode: env.signupMode,
+    appName: env.appName,
+    companyName: env.companyName,
+    appTagline: env.appTagline,
+    hasPublicManual: env.defaultManual !== "none",
   })),
 
   signUp: publicQuery

@@ -1,6 +1,6 @@
 // @mention parsing and handle management. Shared by posts, comments and
 // messages so the syntax is identical everywhere text is written.
-import { eq, inArray, isNull, and } from "drizzle-orm";
+import { eq, inArray, isNotNull, isNull, and } from "drizzle-orm";
 import { users } from "@db/schema";
 import { getDb } from "./queries/connection";
 
@@ -68,6 +68,7 @@ export async function resolveMentions(
       and(
         inArray(users.handle, handles.map((h) => h.toLowerCase())),
         isNull(users.disabledAt),
+        isNotNull(users.approvedAt),
         eq(users.isDemo, false),
       ),
     );

@@ -1,11 +1,11 @@
-// Production smoke suite for Unitec Familia.
+// Production smoke suite for Unitec Familia (and white-label deployments).
 //
 // Usage: BASE_URL=https://… SMOKE_EMAIL=… SMOKE_PASSWORD=… node scripts/smoke.mjs
 // Exercises every critical path end-to-end against a live deployment and
-// cleans up after itself (deletes the post/file it creates). Exit code 0 only
-// when everything passed. The offboarding fixture is a fixed account: it is
-// created on first run and re-used afterwards, so recurring runs never
-// accumulate users.
+// cleans up after itself (deletes the post/file/ticket/assistant history and
+// smoke notifications it creates, and leaves the smoke fixture disabled at
+// rest so real staff never see it in the directory). Exit code 0 only when
+// everything passed.
 const BASE = (process.env.BASE_URL ?? "").replace(/\/+$/, "");
 const EMAIL = process.env.SMOKE_EMAIL ?? "";
 const PASSWORD = process.env.SMOKE_PASSWORD ?? "";
@@ -72,7 +72,7 @@ console.log("[1] Superficie estática");
   const html = await res.text();
   const csp = res.headers.get("content-security-policy") ?? "";
   ok("GET / responde 200", res.status === 200);
-  ok("título presente", html.includes("Unitec Familia"));
+  ok("título presente", /<title>[^<]+<\/title>/i.test(html));
   ok("CSP presente", csp.includes("default-src 'self'"), csp.slice(0, 60));
   ok("noindex", (res.headers.get("x-robots-tag") ?? "").includes("noindex"));
   const frameOptions = res.headers.get("x-frame-options") ?? "";
@@ -84,11 +84,14 @@ console.log("[1] Superficie estática");
 
 // ---------- 2. Public API ----------
 console.log("[2] API pública");
+let publicCfg = null;
 {
   const { data } = await trpc("ping");
   ok("ping", data?.ok === true);
   const { data: cfg } = await trpc("auth.publicConfig");
-  ok("allow-list de dominios pública", Array.isArray(cfg?.allowedDomains) && cfg.allowedDomains.includes("unitecusadesign.com"));
+  publicCfg = cfg ?? null;
+  ok("allow-list de dominios pública", Array.isArray(cfg?.allowedDomains) && cfg.allowedDomains.length > 0);
+  ok("marca blanca expuesta", typeof cfg?.appName === "string" && cfg.appName.length > 0 && typeof cfg?.companyName === "string" && cfg.companyName.length > 0);
 }
 
 // ---------- 3. Login + profile ----------
@@ -107,11 +110,9 @@ let me = null;
 
 // ---------- 4. Feed + post lifecycle ----------
 console.log("[4] Publicaciones");
-let feedCount = 0;
 {
-  const { data: feed } = await trpc("community.feed", { jar });
-  feedCount = Array.isArray(feed) ? feed.length : 0;
-  ok("feed carga (≥ 6 sembradas)", feedCount >= 6, `llegaron ${feedCount}`);
+  const { data: feed, error: feedError } = await trpc("community.feed", { jar });
+  ok("feed carga", Array.isArray(feed), feedError?.message ?? `tipo ${typeof feed}`);
 
   const sentinel = `[smoke ${new Date().toISOString()}] verificación automática`;
   const { data: created, error } = await trpc("community.createPost", {
@@ -145,12 +146,17 @@ let feedCount = 0;
 // ---------- 5. Assistant ----------
 console.log("[5] Asistente de empresa");
 {
+  const question = publicCfg?.hasPublicManual
+    ? "¿Qué tipo de productos ofrece UNITEC para interiores?"
+    : "¿Qué políticas internas están publicadas?";
   const { data, error } = await trpc("assistant.ask", {
     method: "POST",
-    input: { question: "¿Qué tipo de productos ofrece UNITEC para interiores?" },
+    input: { question },
     jar,
   });
   ok("respuesta del asistente", (data?.answer ?? "").length > 40, error?.message ?? "respuesta vacía");
+  const { error: clearError } = await trpc("assistant.clear", { method: "POST", jar });
+  ok("limpieza del historial del asistente", !clearError, clearError?.message);
 }
 
 // ---------- 6. Media round-trip ----------
@@ -202,26 +208,38 @@ console.log("[7] Acceso sin sesión");
 
 // ---------- 8. Admin: offboarding round-trip ----------
 console.log("[8] Administración (bajas y altas)");
+let fixtureId = null;
 {
   const { data: users, error } = await trpc("admin.listUsers", { jar });
   ok("listado de usuarios (admin)", Array.isArray(users) && users.some((u) => u.id === me?.id), error?.message);
 
-  // Fixed fixture account: created on the first run, re-used afterwards.
-  const fixtureJar = {};
-  let signUp = await trpc("auth.signUp", {
-    method: "POST",
-    input: { name: "Smoke Offboarding", email: OFFBOARD_EMAIL, password: OFFBOARD_PASSWORD },
-    jar: fixtureJar,
-  });
-  if (signUp.error && /ya existe/i.test(signUp.error.message ?? "")) {
-    signUp = { status: 200, data: { user: null }, error: null };
+  // Fixed fixture account: created on first run, re-used afterwards. Because
+  // smoke leaves it disabled at rest (invisible in People), re-enable and
+  // approve it here before exercising offboarding/approval/mentions.
+  let existingFixture = (users ?? []).find((u) => u.email?.toLowerCase() === OFFBOARD_EMAIL.toLowerCase());
+  if (!existingFixture) {
+    const signUp = await trpc("auth.signUp", {
+      method: "POST",
+      input: { name: "Smoke Offboarding", email: OFFBOARD_EMAIL, password: OFFBOARD_PASSWORD },
+      jar: {},
+    });
+    const okSignUp = !signUp.error || /ya existe/i.test(signUp.error.message ?? "");
+    ok("cuenta de prueba lista", okSignUp, signUp.error?.message);
+    const { data: refreshed } = await trpc("admin.listUsers", { jar });
+    existingFixture = (refreshed ?? []).find((u) => u.email?.toLowerCase() === OFFBOARD_EMAIL.toLowerCase());
+  } else {
+    ok("cuenta de prueba lista", true);
   }
-  ok("cuenta de prueba lista", !signUp.error, signUp.error?.message);
 
-  const fixture = await trpc("auth.login", { method: "POST", input: { email: OFFBOARD_EMAIL, password: OFFBOARD_PASSWORD }, jar: {} });
-  const fixtureId = fixture.data?.user?.id;
-
+  fixtureId = existingFixture?.id ?? null;
   if (fixtureId) {
+    if (existingFixture.disabledAt) {
+      await trpc("admin.setUserDisabled", { method: "POST", input: { userId: fixtureId, disabled: false }, jar });
+    }
+    if (!existingFixture.approvedAt) {
+      await trpc("admin.setUserApproved", { method: "POST", input: { userId: fixtureId, approved: true }, jar });
+    }
+
     const { error: disableError } = await trpc("admin.setUserDisabled", {
       method: "POST",
       input: { userId: fixtureId, disabled: true },
@@ -252,36 +270,32 @@ console.log("[8b] Aprobación de cuentas");
   const { data: cfg } = await trpc("auth.publicConfig");
   ok("modo de registro expuesto", cfg?.signupMode === "approval" || cfg?.signupMode === "open", `modo: ${cfg?.signupMode}`);
 
-  if (cfg?.signupMode === "approval") {
-    const fixture = await trpc("auth.login", { method: "POST", input: { email: OFFBOARD_EMAIL, password: OFFBOARD_PASSWORD }, jar: {} });
-    const fixtureId = fixture.data?.user?.id;
-    if (fixtureId) {
-      const { error: revokeError } = await trpc("admin.setUserApproved", {
-        method: "POST",
-        input: { userId: fixtureId, approved: false },
-        jar,
-      });
-      ok("admin revoca la aprobación", !revokeError, revokeError?.message);
+  if (cfg?.signupMode === "approval" && fixtureId) {
+    const { error: revokeError } = await trpc("admin.setUserApproved", {
+      method: "POST",
+      input: { userId: fixtureId, approved: false },
+      jar,
+    });
+    ok("admin revoca la aprobación", !revokeError, revokeError?.message);
 
-      const blocked = await trpc("auth.login", { method: "POST", input: { email: OFFBOARD_EMAIL, password: OFFBOARD_PASSWORD }, jar: {} });
-      ok("login bloqueado para cuenta pendiente", !!blocked.error && /revisión/i.test(blocked.error.message ?? ""), blocked.error?.message);
+    const blocked = await trpc("auth.login", { method: "POST", input: { email: OFFBOARD_EMAIL, password: OFFBOARD_PASSWORD }, jar: {} });
+    ok("login bloqueado para cuenta pendiente", !!blocked.error && /revisión/i.test(blocked.error.message ?? ""), blocked.error?.message);
 
-      const { data: people } = await trpc("community.people", { jar });
-      ok("la cuenta pendiente no está en el directorio", !(people ?? []).some((p) => p.id === fixtureId));
+    const { data: people } = await trpc("community.people", { jar });
+    ok("la cuenta pendiente no está en el directorio", !(people ?? []).some((p) => p.id === fixtureId));
 
-      const { data: adminList } = await trpc("admin.listUsers", { jar });
-      ok("la cuenta pendiente es visible para el admin", (adminList ?? []).some((u) => u.id === fixtureId && !u.approvedAt));
+    const { data: adminList } = await trpc("admin.listUsers", { jar });
+    ok("la cuenta pendiente es visible para el admin", (adminList ?? []).some((u) => u.id === fixtureId && !u.approvedAt));
 
-      const { error: approveError, data: approved } = await trpc("admin.setUserApproved", {
-        method: "POST",
-        input: { userId: fixtureId, approved: true },
-        jar,
-      });
-      ok("admin aprueba la cuenta", !!approved?.approvedAt, approveError?.message);
+    const { error: approveError, data: approved } = await trpc("admin.setUserApproved", {
+      method: "POST",
+      input: { userId: fixtureId, approved: true },
+      jar,
+    });
+    ok("admin aprueba la cuenta", !!approved?.approvedAt, approveError?.message);
 
-      const back = await trpc("auth.login", { method: "POST", input: { email: OFFBOARD_EMAIL, password: OFFBOARD_PASSWORD }, jar: {} });
-      ok("login funciona tras aprobación", !!back.data?.user, back.error?.message);
-    }
+    const back = await trpc("auth.login", { method: "POST", input: { email: OFFBOARD_EMAIL, password: OFFBOARD_PASSWORD }, jar: {} });
+    ok("login funciona tras aprobación", !!back.data?.user, back.error?.message);
   } else {
     // In open mode the round-trip is a no-op by design; keep the suite honest
     // about what it did and did not exercise.
@@ -296,8 +310,7 @@ console.log("[9] Menciones @usuario");
 {
   const fixtureJar2 = {};
   const fixtureLogin = await trpc("auth.login", { method: "POST", input: { email: OFFBOARD_EMAIL, password: OFFBOARD_PASSWORD }, jar: fixtureJar2 });
-  const fixtureId = fixtureLogin.data?.user?.id;
-  if (fixtureId) {
+  if (fixtureLogin.data?.user?.id) {
     const { data: fixtureMe } = await trpc("community.me", { jar: fixtureJar2 });
     ok("handle @usuario asignado", typeof fixtureMe?.handle === "string" && fixtureMe.handle.length >= 2, `handle: ${fixtureMe?.handle}`);
 
@@ -316,7 +329,7 @@ console.log("[9] Menciones @usuario");
     if (mentionPost.data?.id) {
       await trpc("community.deletePost", { method: "POST", input: { postId: mentionPost.data.id }, jar });
     }
-    await trpc("notifications.markAllRead", { method: "POST", jar: fixtureJar2 });
+    await trpc("notifications.clearMine", { method: "POST", jar: fixtureJar2 });
 
     const { data: settings } = await trpc("notifications.settings", { jar: fixtureJar2 });
     ok("ajustes de avisos legibles", typeof settings?.notifyByEmail === "boolean");
@@ -364,7 +377,7 @@ console.log("[10] Tickets de soporte");
       jar,
     });
     ok("limpieza del ticket de prueba", !purgeError, purgeError?.message);
-    await trpc("notifications.markAllRead", { method: "POST", jar });
+    await trpc("notifications.clearMine", { method: "POST", jar });
   }
 }
 
@@ -386,6 +399,17 @@ console.log("[11] Límite de intentos");
     }
   }
   ok("login repetido queda limitado", sawLimit, `último mensaje: ${lastMessage || "(sin error)"}`);
+
+  // Leave the smoke fixture disabled at rest so real employees never see it
+  // in the People directory or @mention autocomplete between runs.
+  if (fixtureId) {
+    const { error: hideError } = await trpc("admin.setUserDisabled", {
+      method: "POST",
+      input: { userId: fixtureId, disabled: true },
+      jar,
+    });
+    ok("cuenta de prueba oculta al terminar", !hideError, hideError?.message);
+  }
 }
 
 // ---------- 12. Cierre de sesión ----------

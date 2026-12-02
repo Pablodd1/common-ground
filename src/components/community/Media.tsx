@@ -27,7 +27,7 @@ function isSupportedContentType(value: string): value is SupportedContentType {
   return supportedContentTypes.includes(value as SupportedContentType);
 }
 
-// Photos from phone cameras routinely exceed the demo's 4 MB proxy cap, so
+// Photos from phone cameras routinely exceed the 4 MB proxy cap, so
 // images are downscaled on-canvas before uploading; audio passes through
 // untouched (voice notes stay well under the cap at recorder bitrates).
 async function downscaleImage(file: Blob): Promise<{ blob: Blob; type: string }> {
@@ -69,7 +69,7 @@ export function useMediaUpload() {
         ? await downscaleImage(file)
         : { blob: file, type: contentType };
       if (!prepared.blob.size || prepared.blob.size > MAX_UPLOAD_BYTES) {
-        toast.error("El archivo supera el límite de 4 MB del demo. Prueba con uno más pequeño.");
+        toast.error("El archivo supera el límite de 4 MB. Prueba con uno más pequeño.");
         return;
       }
       const response = await fetch("/api/media", {

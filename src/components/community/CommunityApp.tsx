@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BookOpen, Cake, Compass, Home as HomeIcon, LogOut, MessageCircle, Settings2, ShieldCheck, Users } from "lucide-react";
 import { trpc, type Person } from "@/providers/trpc";
+import { useBrand } from "@/hooks/useBrand";
 import { Button } from "@/components/ui/button";
 import { Feed } from "./Feed";
 import { People } from "./People";
@@ -67,7 +68,16 @@ export function CommunityApp({ onLogout }: { onLogout: () => void }) {
 }
 
 function Brand() {
-  return <div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /></span><span>Unitec<br />Familia</span></div>;
+  const { appName } = useBrand();
+  const words = appName.trim().split(/\s+/);
+  const firstLine = words[0] ?? appName;
+  const secondLine = words.slice(1).join(" ");
+  return (
+    <div className="brand">
+      <span className="brand-mark" aria-hidden="true"><i /><i /></span>
+      <span>{firstLine}{secondLine ? <><br />{secondLine}</> : null}</span>
+    </div>
+  );
 }
 
 function CommunityPrinciples() {

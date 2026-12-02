@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowUpRight, BookOpen, Building2, Check, ChevronRight, ExternalLink, FileText, GraduationCap, Library, LoaderCircle, Mail, MessageSquareText, Pencil, Phone, Plus, Send, ShieldCheck, Sparkles, Trash2, UserRound, UsersRound, X } from "lucide-react";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
+import { useBrand } from "@/hooks/useBrand";
 import { Button } from "@/components/ui/button";
 import { TicketService } from "./TicketService";
 
@@ -15,7 +16,15 @@ const publicSuggestions = [
   "¿Qué productos ofrece la empresa?",
 ];
 
+const genericSuggestions = [
+  "¿Qué políticas y estándares internos tenemos?",
+  "¿Con quién debo hablar sobre un tema de RR. HH.?",
+  "¿Qué cursos y documentos de formación están disponibles?",
+  "¿Cómo reporto un problema interno?",
+];
+
 export function CompanyAssistant({ isAdmin }: { isAdmin: boolean }) {
+  const { hasPublicManual } = useBrand();
   const [question, setQuestion] = useState("");
   const [category, setCategory] = useState("Todo");
   const [libraryView, setLibraryView] = useState<LibraryView>("manual");
@@ -56,7 +65,7 @@ export function CompanyAssistant({ isAdmin }: { isAdmin: boolean }) {
     ...(contacts.length ? ["¿Con quién debo hablar sobre un tema de RR. HH.?"] : []),
     ...(learning.length ? ["¿Qué cursos y documentos tengo disponibles?"] : []),
     ...(internalDocuments.some((document) => document.kind === "document") ? ["¿Qué estándares internos debo seguir?"] : []),
-    ...publicSuggestions,
+    ...(hasPublicManual ? publicSuggestions : genericSuggestions),
   ].slice(0, 4);
 
   function openSource(source: { id: string }) {

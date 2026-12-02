@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Clock, Loader2, LogIn, UserPlus } from "lucide-react";
 import { trpc } from "@/providers/trpc";
+import { useBrand } from "@/hooks/useBrand";
 import { useNavigate } from "react-router";
 
 type Mode = "login" | "signup";
@@ -19,9 +20,9 @@ export default function Login() {
   const [awaitingApproval, setAwaitingApproval] = useState<string | null>(null);
   const utils = trpc.useUtils();
 
-  const config = trpc.auth.publicConfig.useQuery();
-  const allowedDomains = config.data?.allowedDomains ?? [];
-  const approvalMode = config.data?.signupMode === "approval";
+  const { appName, appTagline, allowedDomains, signupMode } = useBrand();
+  const approvalMode = signupMode === "approval";
+  const exampleDomain = allowedDomains[0] || "empresa.com";
 
   function handleError(error: { message?: string } | null | undefined) {
     toast.error(error?.message || "No pudimos completar la operación. Inténtalo de nuevo.");
@@ -71,9 +72,9 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center p-4">
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
-          <CardTitle>Bienvenido a Unitec Familia</CardTitle>
+          <CardTitle>Bienvenido a {appName}</CardTitle>
           <p className="text-sm text-muted-foreground mt-2">
-            La comunidad privada de los colaboradores de UNITEC USA Design.
+            {appTagline}
           </p>
         </CardHeader>
         <CardContent>
@@ -134,7 +135,7 @@ export default function Login() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                placeholder="nombre@unitecusadesign.com"
+                placeholder={`nombre@${exampleDomain}`}
               />
               {allowedDomains.length > 0 && (
                 <p className="text-xs text-muted-foreground">

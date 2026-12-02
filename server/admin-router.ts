@@ -7,6 +7,7 @@ import { adminQuery, createRouter } from "./middleware";
 import { getDb } from "./queries/connection";
 import { removeObject } from "./lib/storage";
 import { notifyUser } from "./lib/notify";
+import { env } from "./lib/env";
 import { log } from "./lib/logger";
 
 /**
@@ -92,7 +93,7 @@ export const adminRouter = createRouter({
           userId: updated.id,
           kind: "system",
           title: "Tu cuenta fue aprobada 🎉",
-          body: "Ya puedes entrar a Unitec Familia. ¡Te estábamos esperando!",
+          body: `Ya puedes entrar a ${env.appName}. ¡Te estábamos esperando!`,
           target: "feed",
         });
       }

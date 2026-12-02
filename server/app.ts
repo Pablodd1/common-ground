@@ -129,7 +129,7 @@ app.post(
   "/api/media",
   bodyLimit({
     maxSize: 4_100_000,
-    onError: (c) => c.json({ error: "El archivo supera el límite de 4 MB del demo." }, 413),
+    onError: (c) => c.json({ error: "El archivo supera el límite de 4 MB." }, 413),
   }),
   handleMediaUpload,
 );

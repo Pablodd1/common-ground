@@ -29,6 +29,11 @@ export const notificationsRouter = createRouter({
     return { ok: true };
   }),
 
+  clearMine: authedQuery.mutation(async ({ ctx }) => {
+    await getDb().delete(notifications).where(eq(notifications.userId, ctx.user.id));
+    return { ok: true };
+  }),
+
   settings: authedQuery.query(async ({ ctx }) => {
     const row = await getDb().query.users.findFirst({
       where: eq(users.id, ctx.user.id),

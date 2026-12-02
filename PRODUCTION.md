@@ -44,11 +44,24 @@ Agregar `RESEND_API_KEY` (y `RESEND_FROM` con dominio verificado) en Vercel. Sin
 
 ## Postura de seguridad actual
 
-- RLS habilitado en las 9 tablas (sin políticas): la API entra como rol `postgres` y el resto de la superficie REST de Supabase no expone nada.
+- RLS habilitado en las 11 tablas (incluyendo `notifications` y `tickets`, sin políticas): la API entra como rol `postgres` y el resto de la superficie REST de Supabase no expone nada.
 - Contraseñas y sesiones viven solo en el servidor; el bundle del navegador no contiene ninguna llave.
 - CSP estricta, anti-clickjacking, noindex, robots.txt — comunidad privada no indexable.
 - Límite de 8 intentos de ingreso por IP+correo cada 5 minutos (mejor esfuerzo en serverless) + límites propios de Supabase.
 - Correos de `ALLOWED_EMAIL_DOMAINS` (y `OWNER_EMAIL`) son los únicos que pueden crear cuenta.
+
+## Limpieza de datos de ejemplo y despliegue para nuevos clientes (marca blanca)
+
+- **Borrar datos de ejemplo / prueba (modo simulación por defecto):**
+  `npm run wipe:mock` muestra exactamente qué se borraría; `npm run wipe:mock -- --execute` elimina usuarios `isDemo`, publicaciones de prueba, historial/avisos del smoke y oculta la cuenta de smoke del directorio. Agregar `--remove-demo-admin` elimina también `demo@unitecusadesign.com` una vez el dueño tenga su cuenta activa y el smoke apunte a otra cuenta.
+- **Desplegar una copia limpia para otra empresa cliente (1 proyecto Vercel + 1 Supabase por cliente):**
+  Configura estas variables de entorno en el nuevo proyecto Vercel (sin tocar código):
+  - `APP_NAME` (p. ej. `Acme Equipo`)
+  - `COMPANY_NAME` (p. ej. `Acme Corp`)
+  - `APP_TAGLINE` (opcional; por defecto `La comunidad privada de los colaboradores de <COMPANY_NAME>.`)
+  - `DEFAULT_MANUAL=none` (empieza sin el manual público de UNITEC; el cliente publica sus propias guías, cursos y contactos en la pestaña **Empresa**)
+  - `ALLOWED_EMAIL_DOMAINS` (dominio del cliente), `OWNER_EMAIL`, `SIGNUP_MODE=approval`, `APP_URL`, más sus propias credenciales `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `APP_SECRET`, `DEEPSEEK_API_KEY`, `TELEGRAM_BOT_TOKEN` (nuevo bot en @BotFather), `RESEND_API_KEY`.
+  - Corre `DATABASE_URL=<directa 5432> npm run db:migrate` una vez (NO corras `npm run seed`).
 
 ## Recomendaciones (en orden)
 

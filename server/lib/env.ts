@@ -8,7 +8,20 @@ function required(name: string): string {
   return value ?? "";
 }
 
+const appName = process.env.APP_NAME?.trim() || "Unitec Familia";
+const companyName = process.env.COMPANY_NAME?.trim() || "UNITEC USA Design";
+const appTagline =
+  process.env.APP_TAGLINE?.trim() ||
+  `La comunidad privada de los colaboradores de ${companyName}.`;
+
 export const env = {
+  appName,
+  companyName,
+  appTagline,
+  // 'unitec': includes the built-in UNITEC public manual alongside admin-published
+  // internal resources. 'none': starts completely blank for a new client company
+  // (only admin-published resources in the Empresa tab are shown/queried).
+  defaultManual: process.env.DEFAULT_MANUAL === "none" ? ("none" as const) : ("unitec" as const),
   appSecret: required("APP_SECRET"),
   isProduction: process.env.NODE_ENV === "production",
   // Postgres (Supabase). Runtime should use the transaction pooler (6543),
@@ -41,5 +54,5 @@ export const env = {
   telegramOwnerChatId: process.env.TELEGRAM_OWNER_CHAT_ID ?? "",
   resendApiKey: process.env.RESEND_API_KEY ?? "",
   resendFrom:
-    process.env.RESEND_FROM ?? "Unitec Familia <onboarding@resend.dev>",
+    process.env.RESEND_FROM ?? `${appName} <onboarding@resend.dev>`,
 };
